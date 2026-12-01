@@ -216,7 +216,7 @@
           ${C.field('VAPID_PUBLIC_KEY', `<textarea readonly rows="3" onclick="this.select()">${esc(pub)}</textarea>`)}
           ${C.field('VAPID_PRIVATE_KEY (keep secret)', `<textarea readonly rows="2" onclick="this.select()">${esc(priv)}</textarea>`)}
           ${C.field('VAPID_SUBJECT', `<textarea readonly rows="1" onclick="this.select()">mailto:${esc((Cloud.user && Cloud.user.email) || 'you@example.com')}</textarea>`)}
-          <p class="hint">Then: deploy the <code>send-push</code> function and add the database webhook (steps in <code>supabase/functions/send-push/README.md</code>), and turn on notifications for this device.</p>`, null, { hideSave: true }), 0);
+          <p class="hint">Then turn on notifications for this device and send a test. (The <code>send-push</code> function and its database connection are set up once; see <code>supabase/functions/send-push/README.md</code>.)</p>`, null, { hideSave: true }), 0);
       } catch (e) {
         const m = String((e && e.message) || e);
         C.toast(/set_app_config|function|schema cache|does not exist/i.test(m) ? 'Run the notifications SQL in Supabase first, then try again.' : 'Couldn\'t make keys: ' + m);

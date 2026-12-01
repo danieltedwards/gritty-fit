@@ -828,3 +828,25 @@ create policy "meal plans coach" on public.meal_plans for all to authenticated
   using (coach_id = auth.uid() and public.is_coach()) with check (coach_id = auth.uid() and public.is_coach());
 grant select, insert, update, delete on public.meal_plans to authenticated;
 revoke all on public.meal_plans from anon;
+
+-- ---------- phone notifications: the database calls the send-push function itself ----------
+-- (Replaces the manual Database Webhook step.) send-push is deployed with JWT verification off and re-reads the
+-- notification from the database, sending only fresh, unsent ones, once.
+create extension if not exists pg_net;
+alter table public.notifications add column if not exists pushed_at timestamptz;
+create or replace function public.notifications_push() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare url text;
+begin
+  select value into url from app_config where key = 'push_function_url';
+  if url is null or url = '' then return new; end if;
+  perform net.http_post(url := url, body := jsonb_build_object('id', new.id), headers := '{"Content-Type":"application/json"}'::jsonb);
+  return new;
+exception when others then
+  return new; -- never block saving a notification because the push call failed
+end $$;
+drop trigger if exists notifications_push on public.notifications;
+create trigger notifications_push after insert on public.notifications for each row execute function public.notifications_push();
+-- set once per project (your project URL + /functions/v1/send-push):
+-- insert into app_config(key, value) values ('push_function_url', 'https://YOUR-PROJECT.supabase.co/functions/v1/send-push')
+--   on conflict (key) do update set value = excluded.value;
