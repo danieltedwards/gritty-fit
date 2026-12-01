@@ -103,10 +103,20 @@
   async function call(body) {
     const { data, error } = await sb.functions.invoke('import-plan', { body });
     if (error) {
-      let msg = error.message || String(error);
-      try { const j = error.context && typeof error.context.json === 'function' ? await error.context.json() : null; if (j && j.error) msg = j.error; } catch (_) { /* keep message */ }
-      if (/Failed to send|not found|404|FunctionsFetchError|FunctionsRelayError/i.test(msg)) msg = 'The import-plan function isn\'t set up in Supabase yet (see the setup steps)';
-      throw new Error(msg);
+      let msg = error.message || String(error), status = error.context && error.context.status;
+      try {
+        const txt = error.context && typeof error.context.text === 'function' ? await error.context.text() : '';
+        let j = null; try { j = JSON.parse(txt); } catch (_) { /* not JSON */ }
+        const detail = j ? (j.error || j.message || j.msg || j.code) : txt;
+        if (detail) msg = String(detail).slice(0, 200);
+      } catch (_) { /* keep message */ }
+      // problems before the function's own code runs
+      if (status === 404 || /Failed to send|FunctionsFetchError|FunctionsRelayError|NOT_FOUND|Requested function was not found/i.test(msg)) msg = 'The import-plan function isn\'t deployed in Supabase (Edge Functions → Deploy a new function → name it import-plan)';
+      else if (status === 503 || /BOOT_ERROR|failed to start|worker failed to boot/i.test(msg)) msg = 'The import-plan function failed to start. Redeploy it with the latest code (see setup steps), then check Edge Functions → import-plan → Logs';
+      else if (status === 546 || /WORKER_LIMIT|resource limit|memory/i.test(msg)) msg = 'This file is too big for the import function. Try a smaller PDF, or split it into parts';
+      else if (status === 401 && /jwt|unauthor/i.test(msg)) msg = 'Your sign-in expired. Sign out and back in, then try again';
+      else if (status === 413) msg = 'This file is too big to send. Try a smaller PDF, or split it into parts';
+      throw new Error(status ? `${msg} (${status})` : msg);
     }
     if (data && data.error) throw new Error(data.error);
     return data;
