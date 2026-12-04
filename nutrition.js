@@ -12,9 +12,11 @@
 
   // ---------- method constants (GRIT Nutrition v1) ----------
   const JOB = { desk: [1.2, 'Desk / mostly sitting'], light: [1.35, 'On my feet some of the day'], active: [1.5, 'On my feet most of the day'], physical: [1.7, 'Physical / manual job'] };
-  const TRAIN = { rest: [0, 'Rest'], light: [2, 'Light'], moderate: [4, 'Moderate'], heavy: [6.5, 'Heavy'] }; // extra kcal per lb bodyweight
+  // extra kcal per lb bodyweight for the session itself (your day outside training is the JOB multiplier):
+  // a normal 60-min lifting or conditioning session is ~2 kcal/lb (~370 kcal at 185 lb)
+  const TRAIN = { rest: [0, 'Rest'], light: [1, 'Light'], moderate: [2, 'Moderate'], heavy: [3.5, 'Heavy'] };
   const TRAIN_HELP = { rest: 'No training', light: 'Easy session, walk, mobility, technique', moderate: 'Normal lifting or conditioning session', heavy: 'Long or very hard session, two-a-day, competition' };
-  const RATE = { cut: { gentle: 0.4, standard: 0.6, aggressive: 0.9 }, build: { gentle: 0.2, standard: 0.35, aggressive: 0.5 } }; // % bodyweight per week
+  const RATE = { cut: { gentle: 0.4, standard: 0.6, aggressive: 0.9 }, build: { gentle: 0.15, standard: 0.25, aggressive: 0.4 } }; // % bodyweight per week (RP lean gain ~0.25–0.5%)
   const GOALS = { cut: 'Cut (lose fat)', maintain: 'Maintain', build: 'Build (gain muscle)' };
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
