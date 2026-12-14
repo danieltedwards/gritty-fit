@@ -82,6 +82,10 @@ Coach dashboard → **Plan library**:
   rest, type, effort, cue, each side, bodyweight), warm-ups, weekly cardio target, **weekly extras**
   (Pilates, yoga, CrossFit, classes…) and your coaching notes. **Save as new plan** duplicates it.
 - **+ New** starts a blank plan (hidden from clients until you tap **Publish**).
+- **Select** (Plan library or Recipe library header) turns on checkboxes: filter by name or tag, **Select all shown**, then
+  **Delete** or **✏️ Edit** them all at once. Plan edits: publish/hide, who sees it, a warm-up on every (lower/upper/full-body)
+  day, text added to every day's instructions, a coaching note, weekly cardio, tags, coach name, load jumps. Recipe edits:
+  show/hide, tags, prep time, source, a line added to the instructions. The last bulk change has an **Undo** button.
 - **Customize** (on a client) creates that client's own copy of their current plan and opens it in
   the editor. Only they see it; their app switches to it on the next sync and keeps their start date,
   logged numbers and PRs (history follows the exercise, so keep exercise names/ids for swaps you want

@@ -21,7 +21,7 @@
   const relDay = (iso) => { const diff = daysBetween(iso, todayISO()); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : prettyDate(iso); };
   const byDateDesc = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''));
 
-  const APP_VERSION = '2026.12.04-a';
+  const APP_VERSION = '2026.12.14-a';
   // ---------- state ----------
   const DEFAULT_STATE = () => ({
     version: 1,
@@ -1519,6 +1519,7 @@
   function setTab(tab, opts) {
     if (!(opts && opts.fromPop) && tab !== ui.tab) Nav.push(tab);
     ui.tab = tab;
+    if (tab !== 'coach' && window.Bulk) Bulk.leave();
     if (tab === 'food') ui.foodDate = todayISO();
     try { localStorage.setItem('gf-tab', PARENT[tab] && tab !== 'session' ? PARENT[tab] : tab); } catch (_) { /* ignore */ }
     render();
@@ -1547,6 +1548,7 @@
     document.body.classList.toggle('viewing-as', !!ui.viewAs);
     const sc = $('#streak-chip'); if (sc) { const n = ui.tab === 'today' ? ui.homeStreak : 0; sc.hidden = !n; sc.querySelector('b').textContent = n ? `${n} DAY${n > 1 ? 'S' : ''}` : ''; }
     Training.afterRender(ui.tab);
+    if (window.Bulk) Bulk.afterRender();
     if (window.Chat) Chat.afterRender(ui.tab);
     if (window.Notify) Notify.afterRender(ui.tab);
     if (ui.tab === 'body' && ui.bodySeg === 'photos') renderPhotos();
@@ -1572,6 +1574,7 @@
   });
 
   if (window.Nutrition) Nutrition.init({ getState: () => S, save, render, esc, toast, todayISO, uid, openModal, closeModal: () => modal.close(), field, inNum, ui, actions, modalActions, mealOptions: (iso) => mealOptions(iso) });
+  if (window.Bulk) Bulk.init({ esc, field, openModal, closeModal: () => modal.close(), toast, render, actions, modalActions, ui });
   if (window.Recipes) Recipes.init({ esc, field, openModal, closeModal: () => modal.close(), toast, actions, modalActions, ui });
   if (window.Chat) Chat.init({ esc, render, toast, setTab, relDay, ui, views, actions, TITLES, PARENT });
   if (window.ExLib) ExLib.init({ getState: () => S, liftSetsOf: (w) => liftSetsOf(w), render, softRender: () => softRender(), toast, setTab, field, openModal, closeModal: () => modal.close(), prettyDate, ui, actions, modalActions, views, TITLES, PARENT });

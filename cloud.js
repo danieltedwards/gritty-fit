@@ -845,18 +845,20 @@
         <button class="btn small" data-action="coach-show-invite" data-code="${esc(i.code)}" data-label="${esc(i.label || '')}">Share</button><button class="del" data-action="coach-del-invite" data-code="${esc(i.code)}" aria-label="Delete invite">×</button></li>`).join('')}</ul></div>`;
     }
     const notUploaded = builtin.filter((b) => !plans.some((p) => p.id === b.id));
+    const B = window.Bulk;
     const templates = plans.filter((p) => !p.data.forClient), custom = plans.filter((p) => p.data.forClient);
     const clientName = (id) => { const c = clients.find((x) => x.client_id === id); return c ? (c.full_name || c.email) : 'former client'; };
     if (window.Import) h += Import.card();
-    h += `<div class="card"><div class="card-head"><h2>Plan library · ${templates.length}</h2><span class="row" style="gap:6px"><button class="btn small primary" data-action="coach-plan-new">+ New</button><button class="btn small" data-action="coach-plan-file">Upload</button></span></div>`;
-    h += templates.length ? templates.map((p) => `<div class="client"><div class="title" style="font-weight:800">${esc(p.data.name)}</div><div class="sub" style="font-size:13px">${esc(p.data.phase || '')} · ${p.data.weeks || '?'} weeks · ${(p.data.days || []).length} days${p.data.schedule ? ' · week by week' : ''}</div>
+    h += `<div class="card"><div class="card-head"><h2>Plan library · ${templates.length}</h2><span class="row" style="gap:6px">${B ? B.headButton('plans') : ''}${B && B.active('plans') ? '' : '<button class="btn small primary" data-action="coach-plan-new">+ New</button><button class="btn small" data-action="coach-plan-file">Upload</button>'}</span></div>`;
+    if (B && templates.length) h += B.tools('plans');
+    h += templates.length ? templates.map((p) => `<div class="client${B && B.active('plans') ? ' bulk-item' : ''}"${B ? B.rowAttrs('plans', p) : ''}>${B ? B.check('plans', p.id) : ''}<div class="bulk-body"><div class="title" style="font-weight:800">${esc(p.data.name)}</div><div class="sub" style="font-size:13px">${esc(p.data.phase || '')} · ${p.data.weeks || '?'} weeks · ${(p.data.days || []).length} days${p.data.schedule ? ' · week by week' : ''}</div>
         <div class="row" style="margin-top:8px">
           <button class="btn small ${p.visibility === 'all' ? 'primary' : ''}" data-action="coach-plan-set" data-id="${esc(p.id)}" data-field="visibility" data-value="all">All clients</button>
           <button class="btn small ${p.visibility === 'assigned' ? 'primary' : ''}" data-action="coach-plan-set" data-id="${esc(p.id)}" data-field="visibility" data-value="assigned">Selected clients</button>
           <button class="btn small" data-action="coach-plan-set" data-id="${esc(p.id)}" data-field="published" data-value="${!p.published}">${p.published ? 'Hide' : 'Publish'}</button>
           <button class="btn small" data-action="plan-guide" data-id="${esc(p.id)}">View</button>
           <button class="btn small" data-action="coach-plan-edit" data-id="${esc(p.id)}">✏️ Edit</button></div>
-        ${p.published ? '' : '<div class="sub bad" style="font-size:12px;margin-top:4px">Hidden from clients</div>'}</div>`).join('') : '<p class="sub">Your library is empty. Add the built-in plan below to publish it to clients.</p>';
+        ${p.published ? '' : '<div class="sub bad" style="font-size:12px;margin-top:4px">Hidden from clients</div>'}</div></div>`).join('') : '<p class="sub">Your library is empty. Add the built-in plan below to publish it to clients.</p>';
     if (custom.length) h += `<div class="res-head">Client versions</div>` + custom.map((p) => `<div class="client"><div class="title" style="font-weight:800">${esc(p.data.name)}</div>
         <div class="sub" style="font-size:13px">For ${esc(clientName(p.data.forClient))}${p.data.basedOn ? ' · based on ' + esc((plans.find((x) => x.id === p.data.basedOn) || { data: { name: p.data.basedOn } }).data.name) : ''}</div>
         <div class="row" style="margin-top:8px"><button class="btn small" data-action="coach-plan-edit" data-id="${esc(p.id)}">✏️ Edit</button><button class="btn small" data-action="plan-guide" data-id="${esc(p.id)}">View</button></div></div>`).join('');

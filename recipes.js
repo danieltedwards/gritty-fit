@@ -27,11 +27,13 @@
   // ---------- dashboard section ----------
   function section(rows) {
     rows = rows || [];
-    let h = `<div class="card"><div class="card-head"><h2>Recipe library · ${rows.length}</h2><span class="row" style="gap:6px"><button class="btn small primary" data-action="rcp-new">+ New</button><button class="btn small" data-action="rcp-upload">Upload</button></span></div>
+    const B = window.Bulk;
+    let h = `<div class="card"><div class="card-head"><h2>Recipe library · ${rows.length}</h2><span class="row" style="gap:6px">${B && rows.length ? B.headButton('recipes') : ''}${B && B.active('recipes') ? '' : '<button class="btn small primary" data-action="rcp-new">+ New</button><button class="btn small" data-action="rcp-upload">Upload</button>'}</span></div>
       <button class="btn block" data-action="nut-browse" style="margin-bottom:10px">📖 Open recipe browser (what clients see)</button>`;
+    if (B && rows.length) h += B.tools('recipes');
     h += rows.length ? `<ul class="list">${rows.map((r) => {
       const p = r.data.per || perServing(r.data);
-      return `<li><div class="grow"><div class="title">${esc(r.data.name)}${r.published ? '' : ' <span class="chip">hidden</span>'}</div>
+      return `<li${B ? B.rowAttrs('recipes', r) : ''}>${B ? B.check('recipes', r.id) : ''}<div class="grow"><div class="title">${esc(r.data.name)}${r.published ? '' : ' <span class="chip">hidden</span>'}</div>
         <div class="meta">${p.kcal} kcal · P ${p.p} C ${p.c} F ${p.f} per serving${(r.data.tags || []).length ? ' · ' + esc(r.data.tags.join(', ')) : ''}</div></div>
         <button class="btn small" data-action="rcp-edit" data-id="${esc(r.id)}">Edit</button></li>`;
     }).join('')}</ul>` : '<p class="sub">No recipes yet. Add your go-to meals; clients pick them under <strong>Choose a meal</strong>, scaled to each meal\'s targets.</p>';
