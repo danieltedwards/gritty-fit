@@ -850,3 +850,15 @@ create trigger notifications_push after insert on public.notifications for each 
 -- set once per project (your project URL + /functions/v1/send-push):
 -- insert into app_config(key, value) values ('push_function_url', 'https://YOUR-PROJECT.supabase.co/functions/v1/send-push')
 --   on conflict (key) do update set value = excluded.value;
+
+-- Coach sets a client's active programs (assign / add / remove a plan from the dashboard).
+-- Writes the client's own program/main entry; their app picks it up on its next sync.
+create or replace function public.coach_set_program(p_client uuid, p_data jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.coaches(p_client) then raise exception 'not your client'; end if;
+  insert into entries (user_id, kind, id, data, deleted) values (p_client, 'program', 'main', p_data, false)
+  on conflict (user_id, kind, id) do update set data = excluded.data, deleted = false;
+end $$;
+revoke all on function public.coach_set_program(uuid, jsonb) from public, anon;
+grant execute on function public.coach_set_program(uuid, jsonb) to authenticated;

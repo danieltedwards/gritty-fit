@@ -148,7 +148,6 @@
     await syncNow();
     await loadNotes();
     applyTargets();
-    applyAssignedPlan();
     loadRecipes(true).catch(() => {});
     sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', u.id).then(() => {});
     if (window.Training) Training.resetPlans();
@@ -205,23 +204,6 @@
     st.settings.coachTargetsV = t.v;
     C.save();
     C.toast('Your coach updated your targets');
-  }
-  // A plan the coach assigned from the dashboard (targets.assignPlan) becomes one of the client's active programs.
-  function applyAssignedPlan() {
-    const a = profile && profile.role !== 'coach' && profile.targets && profile.targets.assignPlan;
-    const st = S();
-    if (!a || !a.planId || !a.v || st.settings.coachPlanV === a.v) return;
-    let list = Array.isArray(st.programs) ? st.programs.slice() : (st.program ? [st.program] : []);
-    const old = a.mode === 'replace' ? list : list.filter((p) => p.planId === a.planId);
-    if (old.length) (st.programHistory || (st.programHistory = [])).push(...old.map((p) => ({ ...p, endDate: C.todayISO() })));
-    list = a.mode === 'replace' ? [] : list.filter((p) => p.planId !== a.planId);
-    list.unshift({ planId: a.planId, startDate: a.startDate || C.todayISO() });
-    st.programs = list.slice(0, 3); st.program = st.programs[0];
-    st.settings.coachPlanV = a.v;
-    C.save();
-    if (window.Training && Training.resetPlans) Training.resetPlans();
-    C.toast(`Your coach assigned you ${a.name || 'a new plan'}`);
-    C.render();
   }
   async function loadNotes() {
     if (!profile || profile.role === 'coach') { notes = []; return; }
@@ -502,7 +484,7 @@
       if (data && data.user) await onSignedIn(data.user);
     },
     'cloud-retry': async () => { await loadProfile(); C.closeModal(); setTimeout(() => C.actions['open-settings'](), 0); },
-    'cloud-sync': async () => { C.toast('Syncing…'); const n = await syncNow(); await loadProfile(); await loadNotes(); applyTargets(); applyAssignedPlan(); C.toast(status.state === 'error' ? 'Sync failed: ' + status.msg : `Synced${n ? ` · ${n} update${n > 1 ? 's' : ''}` : ''} ✓`); },
+    'cloud-sync': async () => { C.toast('Syncing…'); const n = await syncNow(); await loadProfile(); await loadNotes(); applyTargets(); C.toast(status.state === 'error' ? 'Sync failed: ' + status.msg : `Synced${n ? ` · ${n} update${n > 1 ? 's' : ''}` : ''} ✓`); },
     'cloud-signout': async () => {
       if (!confirm('Sign out? Your data stays on this device, and syncing stops until you sign in again.')) return;
       await push();
@@ -693,41 +675,48 @@
     'coach-access': async (el) => {
       const cid = el.dataset.id, name = el.dataset.name;
       const plans = (await fetchPlans().catch(() => [])).filter((p) => p.data && (p.data.days || p.data.schedule) && (!p.data.forClient || p.data.forClient === cid));
-      if (!plans.length) { C.toast('No plans in your library yet'); return; }
       const sel = plans.filter((p) => p.visibility === 'assigned');
-      const [{ data: acc }, { data: prof }] = await Promise.all([
+      const [{ data: acc }, { data: ent }] = await Promise.all([
         sb.from('plan_access').select('plan_id').eq('client_id', cid),
-        sb.from('profiles').select('targets').eq('id', cid).maybeSingle()]);
+        sb.from('entries').select('data').eq('user_id', cid).eq('kind', 'program').eq('id', 'main').eq('deleted', false).maybeSingle()]);
       const has = new Set((acc || []).map((a) => a.plan_id));
-      const cl = ((coachData && coachData.clients) || []).find((c) => c.client_id === cid);
-      const cur = (cl && cl.program && cl.program.planId) || '';
-      const pending = prof && prof.targets && prof.targets.assignPlan;
+      const pd = (ent && ent.data) || {};
+      const active = Array.isArray(pd.programs) ? pd.programs.filter((x) => x && x.planId) : (pd.program && pd.program.planId ? [pd.program] : []);
+      const pName = (id) => (plans.find((p) => p.id === id) || { data: { name: id } }).data.name;
       const nm = (p) => p.data.name + (p.data.forClient ? ' ✨ (custom)' : '') + (p.published === false ? ' (draft)' : '');
       const sorted = plans.slice().sort((x, y) => (y.data.forClient ? 1 : 0) - (x.data.forClient ? 1 : 0) || String(x.data.name).localeCompare(String(y.data.name)));
       const t = C.todayISO(), mon = C.weekStart(t);
       C.openModal(`<h2>Plans for ${esc(name)}</h2>
-        ${cur ? `<p class="sub" style="margin-top:0">Current plan: <strong>${esc((plans.find((p) => p.id === cur) || { data: { name: cur } }).data.name)}</strong></p>` : '<p class="sub" style="margin-top:0">No plan running right now.</p>'}
-        ${C.field('Assign a plan', `<select name="assign"><option value="">Don't change their plan</option>${sorted.map((p) => `<option value="${esc(p.id)}">${esc(nm(p))}</option>`).join('')}</select>`)}
-        ${C.field('Week 1 starts', `<select name="start"><option value="${t}">Today, ${C.prettyDate(t)}</option><option value="${mon}">This Monday, ${C.prettyDate(mon)}</option><option value="${C.addDays(mon, 7)}" selected>Next Monday, ${C.prettyDate(C.addDays(mon, 7))}</option></select>`)}
-        ${C.field('Their current plans', `<select name="mode"><option value="replace">Replace them with this plan</option><option value="add">Keep them and add this one (up to 3)</option></select>`)}
-        <p class="hint">It switches over the next time ${esc(name)} opens the app.${pending && pending.planId && pending.name ? ` Last assigned: ${esc(pending.name)}.` : ''}</p>
+        <div class="res-head" style="margin-top:0">Current plans · ${active.length} of 3</div>
+        ${active.length ? active.map((x) => `<label class="check"><input type="checkbox" name="rm_${esc(x.planId)}"><span><strong>${esc(pName(x.planId))}</strong> <span class="sub">started ${esc(C.prettyDate(x.startDate))} · tick to remove</span></span></label>`).join('')
+          : '<p class="sub">No plan running right now.</p>'}
+        <div class="res-head" style="margin-top:12px">Assign a plan</div>
+        ${C.field('Plan', `<select name="assign"><option value="">None</option>${sorted.map((p) => `<option value="${esc(p.id)}">${esc(nm(p))}</option>`).join('')}</select>`)}
+        ${C.field('Week 1 starts', `<select name="start"><option value="${t}">Today, ${C.prettyDate(t)}</option><option value="${mon}">This Monday, ${C.prettyDate(mon)}</option><option value="${C.addDays(mon, 7)}">Next Monday, ${C.prettyDate(C.addDays(mon, 7))}</option></select>`)}
+        ${C.field('Their current plans', `<select name="mode"><option value="add">Keep them and add this one (up to 3)</option><option value="replace">Replace them with this plan</option></select>`)}
         ${sel.length ? `<div class="res-head" style="margin-top:12px">"Selected clients" plans they can pick themselves</div>
           ${sel.map((p) => `<label class="check"><input type="checkbox" name="pa_${esc(p.id)}" ${has.has(p.id) ? 'checked' : ''}><span><strong>${esc(p.data.name)}</strong> <span class="sub">${esc(p.data.phase || '')}</span></span></label>`).join('')}` : ''}`, async (fd) => {
-        for (const p of sel) {
-          const want = fd.get('pa_' + p.id) === 'on';
-          if (want && !has.has(p.id)) await sb.from('plan_access').insert({ plan_id: p.id, client_id: cid });
-          if (!want && has.has(p.id)) await sb.from('plan_access').delete().eq('plan_id', p.id).eq('client_id', cid);
+        const pid = fd.get('assign'), mode = fd.get('mode');
+        const removed = active.filter((x) => fd.get('rm_' + x.planId) === 'on' || (pid && (mode === 'replace' || x.planId === pid)));
+        let list = active.filter((x) => !removed.includes(x));
+        const p = pid && plans.find((x) => x.id === pid);
+        if (p) {
+          if (list.length >= 3) { C.toast(`${name} already has 3 plans. Tick one to remove, or choose Replace.`); return false; }
+          list.push({ planId: p.id, startDate: fd.get('start') });
         }
-        const pid = fd.get('assign');
-        if (!pid) { C.toast('Saved'); return; }
-        const p = plans.find((x) => x.id === pid);
-        if (p.visibility === 'assigned' || p.data.forClient) await sb.from('plan_access').upsert({ plan_id: p.id, client_id: cid }, { onConflict: 'plan_id,client_id' });
-        if (p.published === false) await sb.from('plans').update({ published: true }).eq('id', p.id);
-        const { data: fresh } = await sb.from('profiles').select('targets').eq('id', cid).maybeSingle();
-        const targets = Object.assign({}, (fresh && fresh.targets) || {}, { assignPlan: { planId: p.id, name: p.data.name, startDate: fd.get('start'), mode: fd.get('mode'), v: Date.now() } });
-        const { error } = await sb.from('profiles').update({ targets }).eq('id', cid);
-        if (error) { C.toast(error.message); return false; }
-        C.toast(`${p.data.name} assigned to ${name}`);
+        for (const s2 of sel) {
+          const want = fd.get('pa_' + s2.id) === 'on';
+          if (want && !has.has(s2.id)) await sb.from('plan_access').insert({ plan_id: s2.id, client_id: cid });
+          if (!want && has.has(s2.id)) await sb.from('plan_access').delete().eq('plan_id', s2.id).eq('client_id', cid);
+        }
+        if (!p && !removed.length) { C.toast('Saved ✓'); return; }
+        if (p && (p.visibility === 'assigned' || p.data.forClient)) await sb.from('plan_access').upsert({ plan_id: p.id, client_id: cid }, { onConflict: 'plan_id,client_id' });
+        if (p && p.published === false) await sb.from('plans').update({ published: true }).eq('id', p.id);
+        const hist = (Array.isArray(pd.programHistory) ? pd.programHistory : []).concat(removed.map((x) => ({ ...x, endDate: t })));
+        const { error } = await sb.rpc('coach_set_program', { p_client: cid, p_data: { program: list[0] || null, programs: list, programHistory: hist } });
+        if (error) { C.toast('Couldn\'t save: ' + error.message); return false; }
+        C.toast([p ? `✓ ${p.data.name} assigned to ${name}` : '', removed.filter((x) => !p || x.planId !== p.id).length ? `removed ${removed.filter((x) => !p || x.planId !== p.id).map((x) => pName(x.planId)).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Saved ✓');
+        refreshCoach();
       }, { saveLabel: 'Save' });
     },
     'coach-remove': async (el) => {
