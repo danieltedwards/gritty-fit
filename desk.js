@@ -90,6 +90,27 @@
       <div class="dk-detail">${sel ? detail(sel, planName) : ''}</div></div>`;
   }
 
+  // Program box: every plan the client is running, each with its own actions
+  function programBox(c, a) {
+    const cd = Cloud.coachData() || {}, plans = cd.plans || [];
+    const list = (Cloud.programsFor && Cloud.programsFor(c.client_id)) || (c.program && c.program.planId ? [c.program] : null);
+    if (!list) return '<p class="sub">Loading…</p>';
+    if (!list.length) return `<p class="sub">Not following a plan yet.</p><button class="btn small primary" data-action="coach-access" ${a}>Add a plan</button>`;
+    return list.map((x) => {
+      const p = plans.find((y) => y.id === x.planId);
+      const nm = p ? p.data.name : x.planId;
+      const b = `${a} data-plan="${esc(x.planId)}" data-pname="${esc(nm)}"`;
+      return `<div class="dk-prog"><div class="dk-big-line">${esc(nm)}${p && p.data.forClient ? ' <span class="chip">✨ their version</span>' : ''}</div>
+        <div class="sub">Started ${esc(C.prettyDate(x.startDate))}${p && p.data.weeks ? ` · ${p.data.weeks} weeks` : ''}</div>
+        <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+          <button class="btn small" data-action="plan-guide" data-id="${esc(x.planId)}">View</button>
+          <button class="btn small" data-action="coach-customize" ${b}>✏️ Customize</button>
+          <button class="btn small" data-action="coach-prog-start" ${b}>Start day</button>
+          <button class="btn small" data-action="coach-prog-day" ${b}>Edit one day</button>
+          <button class="btn small danger" data-action="coach-prog-remove" ${b}>Remove</button></div></div>`;
+    }).join('');
+  }
+
   function detail(c, planName) {
     const n = nameOf(c), id = c.client_id, a = `data-id="${id}" data-name="${esc(n)}"`;
     const active = c.last_activity ? relLow(c.last_activity) : 'never';
@@ -117,9 +138,7 @@
           <button class="btn danger" data-action="coach-remove" ${a}>Remove client</button></div>
       </section>
       <div class="dk-grid2">
-        ${card('Program', pname ? `<div class="dk-big-line">${esc(pname)}</div><div class="sub">They're following this plan.</div>
-          <div class="row" style="margin-top:12px"><button class="btn small" data-action="plan-guide" data-id="${esc(pid)}">View</button><button class="btn small" data-action="coach-customize" ${a} data-plan="${esc(pid)}">✏️ Customize for them</button></div>`
-          : `<p class="sub">Not following a plan yet.</p><button class="btn small primary" data-action="coach-customize" ${a} data-plan="">Start them on a plan</button>`)}
+        ${card('Program', programBox(c, a), `<button class="btn small gold" data-action="coach-access" ${a}>+ Add plan</button>`)}
         ${card('Nutrition', `${goal ? `<div class="dk-big-line">${esc(goal)}</div>` : '<p class="sub">No nutrition profile yet.</p>'}${prof && prof.flagged ? '<p class="bad" style="margin:6px 0 0">Flagged for a check.</p>' : ''}
           <button class="btn small" data-action="coach-targets" ${a} style="margin-top:12px">Set targets &amp; method</button>`)}
         ${card('Activity', `<div class="dk-chips flat">${[c.shared_photos ? `📷 ${c.shared_photos} shared photos` : '📷 No shared photos', c.unread_notes ? `💬 ${c.unread_notes} unread notes` : '💬 Notes read'].map((t) => `<span class="chip">${t}</span>`).join('')}</div>`)}

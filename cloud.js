@@ -672,52 +672,53 @@
       };
       f.addEventListener('input', sum); sum();
     },
+    // Plans button: add a plan to this client (their current plans are managed in the Program box)
     'coach-access': async (el) => {
       const cid = el.dataset.id, name = el.dataset.name;
-      const plans = (await fetchPlans().catch(() => [])).filter((p) => p.data && (p.data.days || p.data.schedule) && (!p.data.forClient || p.data.forClient === cid));
-      const sel = plans.filter((p) => p.visibility === 'assigned');
-      const [{ data: acc }, { data: ent }] = await Promise.all([
-        sb.from('plan_access').select('plan_id').eq('client_id', cid),
-        sb.from('entries').select('data').eq('user_id', cid).eq('kind', 'program').eq('id', 'main').eq('deleted', false).maybeSingle()]);
-      const has = new Set((acc || []).map((a) => a.plan_id));
-      const pd = (ent && ent.data) || {};
-      const active = Array.isArray(pd.programs) ? pd.programs.filter((x) => x && x.planId) : (pd.program && pd.program.planId ? [pd.program] : []);
-      const pName = (id) => (plans.find((p) => p.id === id) || { data: { name: id } }).data.name;
-      const nm = (p) => p.data.name + (p.data.forClient ? ' ✨ (custom)' : '') + (p.published === false ? ' (draft)' : '');
-      const sorted = plans.slice().sort((x, y) => (y.data.forClient ? 1 : 0) - (x.data.forClient ? 1 : 0) || String(x.data.name).localeCompare(String(y.data.name)));
-      const t = C.todayISO(), mon = C.weekStart(t);
-      C.openModal(`<h2>Plans for ${esc(name)}</h2>
-        <div class="res-head" style="margin-top:0">Current plans · ${active.length} of 3</div>
-        ${active.length ? active.map((x) => `<label class="check"><input type="checkbox" name="rm_${esc(x.planId)}"><span><strong>${esc(pName(x.planId))}</strong> <span class="sub">started ${esc(C.prettyDate(x.startDate))} · tick to remove</span></span></label>`).join('')
-          : '<p class="sub">No plan running right now.</p>'}
-        <div class="res-head" style="margin-top:12px">Assign a plan</div>
-        ${C.field('Plan', `<select name="assign"><option value="">None</option>${sorted.map((p) => `<option value="${esc(p.id)}">${esc(nm(p))}</option>`).join('')}</select>`)}
-        ${C.field('Week 1 starts', `<select name="start"><option value="${t}">Today, ${C.prettyDate(t)}</option><option value="${mon}">This Monday, ${C.prettyDate(mon)}</option><option value="${C.addDays(mon, 7)}">Next Monday, ${C.prettyDate(C.addDays(mon, 7))}</option></select>`)}
-        ${C.field('Their current plans', `<select name="mode"><option value="add">Keep them and add this one (up to 3)</option><option value="replace">Replace them with this plan</option></select>`)}
-        ${sel.length ? `<div class="res-head" style="margin-top:12px">"Selected clients" plans they can pick themselves</div>
-          ${sel.map((p) => `<label class="check"><input type="checkbox" name="pa_${esc(p.id)}" ${has.has(p.id) ? 'checked' : ''}><span><strong>${esc(p.data.name)}</strong> <span class="sub">${esc(p.data.phase || '')}</span></span></label>`).join('')}` : ''}`, async (fd) => {
-        const pid = fd.get('assign'), mode = fd.get('mode');
-        const removed = active.filter((x) => fd.get('rm_' + x.planId) === 'on' || (pid && (mode === 'replace' || x.planId === pid)));
-        let list = active.filter((x) => !removed.includes(x));
-        const p = pid && plans.find((x) => x.id === pid);
-        if (p) {
-          if (list.length >= 3) { C.toast(`${name} already has 3 plans. Tick one to remove, or choose Replace.`); return false; }
-          list.push({ planId: p.id, startDate: fd.get('start') });
-        }
-        for (const s2 of sel) {
-          const want = fd.get('pa_' + s2.id) === 'on';
-          if (want && !has.has(s2.id)) await sb.from('plan_access').insert({ plan_id: s2.id, client_id: cid });
-          if (!want && has.has(s2.id)) await sb.from('plan_access').delete().eq('plan_id', s2.id).eq('client_id', cid);
-        }
-        if (!p && !removed.length) { C.toast('Saved ✓'); return; }
-        if (p && (p.visibility === 'assigned' || p.data.forClient)) await sb.from('plan_access').upsert({ plan_id: p.id, client_id: cid }, { onConflict: 'plan_id,client_id' });
-        if (p && p.published === false) await sb.from('plans').update({ published: true }).eq('id', p.id);
-        const hist = (Array.isArray(pd.programHistory) ? pd.programHistory : []).concat(removed.map((x) => ({ ...x, endDate: t })));
-        const { error } = await sb.rpc('coach_set_program', { p_client: cid, p_data: { program: list[0] || null, programs: list, programHistory: hist } });
-        if (error) { C.toast('Couldn\'t save: ' + error.message); return false; }
-        C.toast([p ? `✓ ${p.data.name} assigned to ${name}` : '', removed.filter((x) => !p || x.planId !== p.id).length ? `removed ${removed.filter((x) => !p || x.planId !== p.id).map((x) => pName(x.planId)).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Saved ✓');
+      const [plans, cur] = await Promise.all([fetchPlans().catch(() => []), clientPrograms(cid).catch(() => ({ list: [], history: [] }))]);
+      const pick = plans.filter((p) => p.data && (p.data.days || p.data.schedule) && (!p.data.forClient || p.data.forClient === cid) && !cur.list.some((x) => x.planId === p.id));
+      if (!pick.length) { C.toast('No plans in your library yet'); return; }
+      if (cur.list.length >= 3) { C.toast(`${name} already has 3 plans. Remove one in their Program box first.`); return; }
+      const sorted = pick.slice().sort((x, y) => (y.data.forClient ? 1 : 0) - (x.data.forClient ? 1 : 0) || String(x.data.name).localeCompare(String(y.data.name)));
+      const t = C.todayISO();
+      C.openModal(`<h2>Add a plan for ${esc(name)}</h2>
+        ${C.field('Plan', `<select name="assign" required>${sorted.map((p) => `<option value="${esc(p.id)}">${esc(p.data.name + (p.data.forClient ? ' ✨ (their custom copy)' : ''))}</option>`).join('')}</select>`)}
+        ${C.field('Week 1 starts', `<input type="date" name="start" value="${t}" required>`)}
+        ${cur.list.length ? `<p class="hint">Their other plan${cur.list.length > 1 ? 's stay' : ' stays'} as ${cur.list.length > 1 ? 'they are' : 'it is'}.</p>` : ''}`, async (fd) => {
+        const p = plans.find((x) => x.id === fd.get('assign')); if (!p) return false;
+        if (p.visibility === 'assigned' || p.data.forClient) await sb.from('plan_access').upsert({ plan_id: p.id, client_id: cid }, { onConflict: 'plan_id,client_id' });
+        if (p.published === false) await sb.from('plans').update({ published: true }).eq('id', p.id);
+        try { await setClientPrograms(cid, [...cur.list, { planId: p.id, startDate: fd.get('start') || t }], cur.history); } catch (e) { C.toast('Couldn\'t save: ' + e.message); return false; }
+        C.toast(`✓ ${p.data.name} added for ${name}`);
         refreshCoach();
-      }, { saveLabel: 'Save' });
+      }, { saveLabel: 'Add plan' });
+    },
+    'coach-prog-start': async (el) => {
+      const cid = el.dataset.id, cur = await clientPrograms(cid), x = cur.list.find((y) => y.planId === el.dataset.plan); if (!x) return;
+      C.openModal(`<h2>Change start day</h2><p class="sub" style="margin-top:0">${esc(el.dataset.pname)} for ${esc(el.dataset.name)}. Week numbers and the deload week count from this date.</p>
+        ${C.field('Week 1 starts', `<input type="date" name="start" value="${esc(x.startDate)}" required>`)}`, async (fd) => {
+        x.startDate = fd.get('start') || x.startDate;
+        try { await setClientPrograms(cid, cur.list, cur.history); } catch (e) { C.toast('Couldn\'t save: ' + e.message); return false; }
+        C.toast('✓ Start day saved'); refreshCoach();
+      });
+    },
+    'coach-prog-remove': async (el) => {
+      const cid = el.dataset.id;
+      if (!confirm(`Remove ${el.dataset.pname} from ${el.dataset.name}'s plans? Their logged workouts are kept.`)) return;
+      try {
+        const cur = await clientPrograms(cid), x = cur.list.find((y) => y.planId === el.dataset.plan); if (!x) return;
+        await setClientPrograms(cid, cur.list.filter((y) => y !== x), cur.history.concat({ ...x, endDate: C.todayISO() }));
+      } catch (e) { C.toast('Couldn\'t remove: ' + e.message); return; }
+      C.toast(`✓ Removed ${el.dataset.pname}`); refreshCoach();
+    },
+    'coach-prog-day': async (el) => {
+      if (!window.CoachCal || !CoachCal.adjustFor) return;
+      const d = C.todayISO();
+      C.openModal(`<h2>Edit one day</h2><p class="sub" style="margin-top:0">${esc(el.dataset.pname)} for ${esc(el.dataset.name)}. Pick the date: you'll change that day's workout for them only, and their plan stays the same otherwise.</p>
+        ${C.field('Date', `<input type="date" name="d" value="${d}" min="${d}" required>`)}`, (fd) => {
+        const day = fd.get('d') || d;
+        setTimeout(() => CoachCal.adjustFor(el.dataset.id, el.dataset.plan, day), 0);
+      }, { saveLabel: 'Next' });
     },
     'coach-remove': async (el) => {
       if (!confirm(`Remove ${el.dataset.name} from your clients? They keep their own data but you lose access.`)) return;
@@ -759,7 +760,9 @@
         data.id = `${base.id}--${clientId.slice(0, 8)}`;
         data.basedOn = base.id; data.forClient = clientId; data.clientName = name;
         data.tags = [...(data.tags || []).filter((t) => !/^For /.test(t)), 'For ' + name];
-        Editor.open({ data, isNew: true, row: { visibility: 'assigned', published: true }, forClientName: name, grantTo: clientId });
+        Editor.open({ data, isNew: true, row: { visibility: 'assigned', published: true }, forClientName: name, grantTo: clientId, onSaved: async (saved) => {
+          try { const cur = await clientPrograms(clientId); if (cur.list.some((x) => x.planId === base.id)) await setClientPrograms(clientId, cur.list.map((x) => (x.planId === base.id ? { ...x, planId: saved.id } : x)), cur.history); refreshCoach(); } catch (e) { C.toast('Couldn\'t switch them to it: ' + e.message); }
+        } });
         C.toast(`Editing ${name}'s copy. Only they will see it`);
       };
       const current = templates.find((p) => p.id === el.dataset.plan);
@@ -820,9 +823,32 @@
 
   // ---------- coach dashboard view ----------
   let coachData = null, coachLoading = false;
+  // ---------- a client's active plans (coach side) ----------
+  async function clientPrograms(cid) {
+    const { data, error } = await sb.from('entries').select('data').eq('user_id', cid).eq('kind', 'program').eq('id', 'main').eq('deleted', false).maybeSingle();
+    if (error) throw error;
+    const pd = (data && data.data) || {};
+    const list = Array.isArray(pd.programs) ? pd.programs.filter((x) => x && x.planId) : (pd.program && pd.program.planId ? [pd.program] : []);
+    return { list, history: Array.isArray(pd.programHistory) ? pd.programHistory : [] };
+  }
+  async function setClientPrograms(cid, list, history) {
+    const { error } = await sb.rpc('coach_set_program', { p_client: cid, p_data: { program: list[0] || null, programs: list, programHistory: history } });
+    if (error) throw error;
+    clientProgs.set(cid, list);
+    if (window.CoachCal) CoachCal.reset();
+  }
+  const clientProgs = new Map(); // client id -> [{planId, startDate}] (cache for the dashboard's Program box)
+  function programsFor(cid) {
+    if (clientProgs.has(cid)) return clientProgs.get(cid);
+    clientProgs.set(cid, null);
+    clientPrograms(cid).then((r) => { clientProgs.set(cid, r.list); C.render(); }).catch(() => clientProgs.delete(cid));
+    return null;
+  }
+
   async function refreshCoach() {
     if (!user || !profile || profile.role !== 'coach') return;
     coachLoading = true;
+    clientProgs.clear();
     try {
       const [ov, inv, pl, rc] = await Promise.all([
         sb.rpc('coach_overview'),
@@ -940,7 +966,7 @@
     changed, settingsSection, saveName, todayCards, usesCloudPlans, fetchPlans, savePlan, deletePlan,
     canSharePhotos, sharePhoto, unsharePhoto, photoUrl,
     loadRecipes, saveRecipe, saveRecipes, deleteRecipe, recipes: () => recipeCache || [], refreshCoach: () => refreshCoach(), uploadFiles,
-    get user() { return user; }, get profile() { return profile; }, get coach() { return coach; }, _sb: () => sb, coachData: () => coachData,
+    get user() { return user; }, get profile() { return profile; }, get coach() { return coach; }, _sb: () => sb, coachData: () => coachData, programsFor,
     get configured() { return !!sb; },
     // exposed for tests
     _toRecords: toRecords, _applyRecord: applyRecord,

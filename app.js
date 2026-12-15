@@ -21,7 +21,7 @@
   const relDay = (iso) => { const diff = daysBetween(iso, todayISO()); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : prettyDate(iso); };
   const byDateDesc = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''));
 
-  const APP_VERSION = '2026.12.15-e';
+  const APP_VERSION = '2026.12.15-f';
   // ---------- state ----------
   const DEFAULT_STATE = () => ({
     version: 1,
@@ -1575,7 +1575,7 @@
   });
 
   if (window.Nutrition) Nutrition.init({ getState: () => S, save, render, esc, toast, todayISO, uid, openModal, closeModal: () => modal.close(), field, inNum, ui, actions, modalActions, mealOptions: (iso) => mealOptions(iso) });
-  if (window.Desk) Desk.init({ esc, render, todayISO, relDay, daysBetween, ui, actions });
+  if (window.Desk) Desk.init({ esc, render, todayISO, relDay, daysBetween, prettyDate, ui, actions });
   if (window.Bulk) Bulk.init({ esc, field, openModal, closeModal: () => modal.close(), toast, render, actions, modalActions, ui });
   if (window.Recipes) Recipes.init({ esc, field, openModal, closeModal: () => modal.close(), toast, actions, modalActions, ui });
   if (window.Chat) Chat.init({ esc, render, toast, setTab, relDay, ui, views, actions, TITLES, PARENT });

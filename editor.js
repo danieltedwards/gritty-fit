@@ -323,7 +323,8 @@
         await Cloud.savePlan({ id: data.id, data, visibility: E.row.visibility, published: E.row.published }, E.grantTo);
         E.data = data; E.dirty = false; E.isNew = false;
         if (window.Training) { Training.cachePlan(data.id, data); Training.resetPlans(); }
-        C.toast(E.forClientName ? `Saved. ${E.forClientName}'s app switches to it on next sync` : 'Plan saved');
+        if (E.onSaved) await E.onSaved(data);
+        C.toast(E.forClientName ? `Saved ✓ ${E.forClientName} gets this version` : 'Plan saved');
         C.render();
       } catch (e) { C.toast('Save failed: ' + e.message); }
     },
@@ -356,8 +357,8 @@
     const all = d.schedule ? d.schedule.flatMap((e) => e.days || []) : (d.days || []);
     all.forEach((day) => { if (!match || match(day)) fn(day); });
   }
-  function open({ data, row, isNew, forClientName, grantTo }) {
-    C.ui.ed = { week: 1, data: clone(data), row: row || { visibility: 'all', published: true }, isNew: !!isNew, forClientName, grantTo, open: new Set(isNew ? ['info'] : []), dirty: !!isNew };
+  function open({ data, row, isNew, forClientName, grantTo, onSaved }) {
+    C.ui.ed = { week: 1, data: clone(data), row: row || { visibility: 'all', published: true }, isNew: !!isNew, forClientName, grantTo, onSaved, open: new Set(isNew ? ['info'] : []), dirty: !!isNew };
     C.setTab('editor');
   }
   function blankPlan() {

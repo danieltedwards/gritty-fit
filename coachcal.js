@@ -242,5 +242,16 @@
     card,
     reset() { st.clients = null; st.err = null; st.sent = []; },
     reload: load,
+    // Program box "Edit one day": change one client's plan day on a date (for them only)
+    async adjustFor(clientId, planId, date) {
+      if (!st.clients || st.loading) { C.toast('Loading…'); await load(); }
+      const x = (st.clients || []).find((y) => y.c.client_id === clientId);
+      if (!x) { C.toast('Couldn\'t load their plan. Try again'); return; }
+      await Training.loadPlan(planId).catch(() => null);
+      const p = dayFor(x, date).planned.find((y) => y.plan.id === planId);
+      if (!p) { C.toast(`No workout from that plan on ${C.prettyDate(date)}. Pick a training day`); return; }
+      adjustForm({ clientId, name: nameOf(clientId), date, day: cloneDay(p.day, p.plan), title: p.day.name,
+        replaces: { planId: p.plan.id, dayId: p.day.id, week: p.week, label: `${p.plan.name} · ${p.day.label}: ${p.day.name}` } });
+    },
   };
 })();

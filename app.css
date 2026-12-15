@@ -959,3 +959,4 @@ body.desk-coach main { max-width: none; padding: 0; }
 body.desk-coach .bulk-bar { left: calc(236px + 32px); right: 32px; bottom: 20px; max-width: 760px; }
 .dk-main .btn { white-space: nowrap; }
 .dk-acts .btn { min-height: 38px; font-size: 14px; padding: 0 14px; }
+.dk-prog + .dk-prog { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
