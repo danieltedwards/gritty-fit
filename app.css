@@ -849,3 +849,113 @@ body[data-tab=coach] #view { padding-bottom: 90px; }
 .bulk-sec summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
 .bulk-sec[open] summary { margin-bottom: 6px; }
 body.bulk-on .chat-fab { display: none; }
+
+/* =====================================================================
+   Coach dashboard, PC layout (desk.js). Only when the window is 1100 px+
+   wide and the coach tab is open; phones keep the normal layout.
+   ===================================================================== */
+body.desk-coach { padding-bottom: 0; }
+body.desk-coach .topbar, body.desk-coach .tabbar, body.desk-coach #chat-fab, body.desk-coach #install-banner { display: none !important; }
+body.desk-coach main { max-width: none; padding: 0; }
+.dk { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.dk-side { position: sticky; top: 0; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 20px 14px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 70%, var(--bg)); overflow-y: auto; }
+.dk-brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 22px; }
+.dk-brand b { display: block; font: 900 22px/1 "Barlow Condensed", sans-serif; letter-spacing: .5px; }
+.dk-brand small { display: block; font-size: 11px; font-weight: 800; letter-spacing: .12em; color: var(--gold); }
+.dk-logo { width: 34px; height: 34px; border-radius: 9px; background: var(--gold); color: var(--on-gold); display: grid; place-items: center; font: 900 22px "Barlow Condensed", sans-serif; }
+.dk-nav { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.dk-nav span { flex: 1; }
+.dk-nav em { font-style: normal; font-size: 12px; font-weight: 700; }
+.dk-nav em.hot { background: #d64545; color: #fff; border-radius: 99px; padding: 1px 7px; }
+.dk-nav:hover { background: var(--surface-2); color: var(--text); }
+.dk-nav.on { background: var(--accent-soft); color: var(--gold); font-weight: 700; }
+.dk-out { border: 1px solid var(--line); margin-top: 6px; }
+.dk-grow { flex: 1; }
+.dk-main { min-width: 0; padding: 26px 32px 48px; display: flex; flex-direction: column; gap: 20px; }
+.dk-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.dk-title { flex: 1 1 240px; }
+.dk-title h1 { font: 900 40px/1 "Barlow Condensed", sans-serif; text-transform: uppercase; margin-top: 2px; }
+.dk-main .btn { border-radius: 8px; min-height: 42px; }
+.dk-main .btn.small { min-height: 34px; border-radius: 7px; }
+.dk-main .card, .dk-card { border-radius: 12px; }
+.dk-card { background: var(--surface); border: 1px solid var(--line); padding: 18px 20px; }
+.dk-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.dk-card-head h2, .dk-card > h2 { font: 800 20px "Barlow Condensed", sans-serif; text-transform: uppercase; flex: 1; }
+.dk-flush { padding: 0; overflow: hidden; }
+.dk-pad { padding: 18px 20px; margin: 0; }
+.dk-pad-x { padding: 10px 16px 0; }
+.dk-search { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); flex: 0 1 280px; }
+.dk-search input { border: 0; background: transparent; outline: none; width: 100%; font-size: 14px; padding: 0; min-height: 0; }
+.dk-split { display: grid; grid-template-columns: minmax(300px, 370px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.dk-split.even { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.dk-split.even.top { align-items: start; }
+.dk-split.even > div > .card { margin-top: 0; }
+.dk-list { padding: 0; overflow: hidden; position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.dk-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); }
+.dk-chips.flat { padding: 0; border: 0; }
+.dk-chip { border: 0; border-radius: 99px; padding: 5px 11px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; }
+.dk-chip.on { background: var(--gold); color: var(--on-gold); }
+.dk-client { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.dk-client:hover { background: var(--surface-2); }
+.dk-client.on { background: var(--surface-2); border-left-color: var(--gold); }
+.dk-client[hidden] { display: none; }
+.dk-av { width: 38px; height: 38px; flex: none; border-radius: 9px; background: var(--accent-soft); color: var(--tan); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+.dk-av.big { width: 56px; height: 56px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: 900 24px "Barlow Condensed", sans-serif; }
+.dk-cl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dk-cl-txt strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-cl-txt small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-cl-txt small.bad { color: var(--warn); }
+.dk-cl-num { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.dk-cl-num b { font: 800 18px/1 "Barlow Condensed", sans-serif; }
+.dk-cl-num em { font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: var(--warn); color: var(--bg); }
+.dk-detail { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.dk-who { display: flex; flex-direction: column; gap: 16px; padding: 22px; }
+.dk-who-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.dk-who-name { flex: 1 1 220px; min-width: 0; }
+.dk-who-name h2 { font: 900 32px/1 "Barlow Condensed", sans-serif; text-transform: uppercase; }
+.dk-who-name .sub { font-size: 13px; margin-top: 4px; }
+.dk-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.dk-stat { padding: 12px 16px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.dk-stat:last-child { border-right: 0; }
+.dk-stat span { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.dk-stat b { font: 900 34px/1.1 "Barlow Condensed", sans-serif; }
+.dk-stat b i { font-style: normal; font-size: 18px; color: var(--muted); }
+.dk-stat small { font-size: 12px; font-weight: 700; color: var(--accent-2); }
+.dk-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.dk-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.dk-big-line { font-weight: 800; font-size: 17px; }
+.dk-drop { display: flex; gap: 16px; align-items: flex-start; padding: 24px; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); cursor: pointer; }
+.dk-drop:hover, .dk-drop.over, .dk-drop:focus-visible { border-color: var(--gold); background: var(--accent-soft); outline: none; }
+.dk-drop h2 { font: 800 26px/1.1 "Barlow Condensed", sans-serif; text-transform: uppercase; }
+.dk-drop p { margin: 6px 0 14px; color: var(--muted); font-size: 14px; }
+.dk-drop-ico { width: 52px; height: 52px; flex: none; border-radius: 10px; background: var(--accent-soft); color: var(--gold); display: grid; place-items: center; }
+.dk-drop-ico svg { width: 26px; height: 26px; }
+.dk-drop .btn { pointer-events: none; display: inline-flex; align-items: center; }
+.dk-split.even > .card { margin: 0; }
+.dk-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.dk-tab { border: 0; border-radius: 8px; min-height: 38px; padding: 0 14px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
+.dk-tab:hover { color: var(--text); }
+.dk-tab.on { background: var(--accent-soft); color: var(--gold); }
+.dk-scroll { overflow-x: auto; }
+.dk-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px; }
+.dk-table th { text-align: left; padding: 10px 10px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.dk-table td { padding: 11px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.dk-table th:first-child, .dk-table td:first-child { padding-left: 18px; }
+.dk-table th:last-child, .dk-table td:last-child { padding-right: 18px; }
+.dk-table tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.dk-table .r { text-align: right; }
+.dk-table .nw { white-space: nowrap; }
+.dk-table .muted { color: var(--muted); }
+.dk-table .mono { font-family: ui-monospace, Menlo, monospace; letter-spacing: .05em; }
+.dk-table .sub { font-size: 12px; }
+.dk-table .bulk-check { margin: 0; }
+.dk-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.dk-seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; padding: 6px 10px; cursor: pointer; }
+.dk-seg button.on { background: var(--gold); color: var(--on-gold); }
+.dk-status { border: 0; background: transparent; padding: 4px 0; font-size: 12px; font-weight: 800; cursor: pointer; color: var(--good); }
+.dk-status.bad { color: var(--warn); }
+.dk-cal .coach-cal { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.dk-cal .card { margin: 0 0 16px; }
+body.desk-coach .bulk-bar { left: calc(236px + 32px); right: 32px; bottom: 20px; max-width: 760px; }
+.dk-main .btn { white-space: nowrap; }
+.dk-acts .btn { min-height: 38px; font-size: 14px; padding: 0 14px; }

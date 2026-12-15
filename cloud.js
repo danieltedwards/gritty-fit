@@ -710,31 +710,7 @@
     'coach-plan-file': () => {
       const input = document.createElement('input'); input.type = 'file'; input.multiple = true;
       input.accept = 'application/json,.json,application/pdf,.pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.md,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.heic,.doc,.xls';
-      input.onchange = async () => {
-        const all = [...input.files];
-        const jsonFiles = all.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
-        const aiFiles = all.filter((f) => !jsonFiles.includes(f));
-        if (aiFiles.length && window.Import) setTimeout(() => Import.start(aiFiles), jsonFiles.length ? 2500 : 0);
-        if (!jsonFiles.length) return;
-        const done = [], failed = [], notes = [];
-        for (const f of jsonFiles) {
-          try {
-            let raw;
-            try { raw = JSON.parse(await f.text()); } catch (_) { throw new Error('isn\'t a readable JSON file (it may have been changed when it was downloaded)'); }
-            const found = planFileContents(raw);
-            if (found.recipes) { const n = await Recipes.importData(found.recipes); notes.push(`${f.name}: ${n} recipes added to your Recipe library`); continue; }
-            for (const data of found.plans) {
-              const { error } = await sb.from('plans').upsert({ id: data.id, data, visibility: 'all', published: true });
-              if (error) throw error;
-              done.push(data.name);
-            }
-          } catch (e) { failed.push(`${f.name} ${e.message}`); }
-        }
-        const msg = [done.length ? (done.length === 1 ? `${done[0]} uploaded` : `${done.length} plans uploaded`) : '', ...notes, failed.length ? `Not uploaded: ${failed.join('; ')}` : ''].filter(Boolean).join(' · ');
-        if (failed.length) C.openModal(`<h2>Upload results</h2>${done.length ? `<p>✓ ${esc(done.length === 1 ? done[0] + ' uploaded' : done.length + ' plans uploaded')}</p>` : ''}${notes.map((n) => `<p>✓ ${esc(n)}</p>`).join('')}<ul>${failed.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, null, { hideSave: true });
-        else C.toast(msg || 'Nothing to upload');
-        refreshCoach(); if (window.Training) Training.resetPlans();
-      };
+      input.onchange = () => uploadFiles([...input.files]);
       input.click();
     },
     'coach-plan-new': () => Editor.open({ data: Editor.blankPlan(), isNew: true, row: { visibility: 'all', published: false } }),
@@ -790,6 +766,32 @@
     C.modalActions['coach-copy'] = modalActions['coach-copy'] = async () => { try { await navigator.clipboard.writeText(msg); C.toast('Copied. Paste it into a text or email'); } catch (_) { prompt('Copy this message:', msg); } };
   }
 
+  // Upload chosen or dropped files: GRIT JSON straight in, everything else through AI import
+  async function uploadFiles(all) {
+    const jsonFiles = all.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
+    const aiFiles = all.filter((f) => !jsonFiles.includes(f));
+    if (aiFiles.length && window.Import) setTimeout(() => Import.start(aiFiles), jsonFiles.length ? 2500 : 0);
+    if (!jsonFiles.length) return;
+    const done = [], failed = [], notes = [];
+    for (const f of jsonFiles) {
+      try {
+        let raw;
+        try { raw = JSON.parse(await f.text()); } catch (_) { throw new Error('isn\'t a readable JSON file (it may have been changed when it was downloaded)'); }
+        const found = planFileContents(raw);
+        if (found.recipes) { const n = await Recipes.importData(found.recipes); notes.push(`${f.name}: ${n} recipes added to your Recipe library`); continue; }
+        for (const data of found.plans) {
+          const { error } = await sb.from('plans').upsert({ id: data.id, data, visibility: 'all', published: true });
+          if (error) throw error;
+          done.push(data.name);
+        }
+      } catch (e) { failed.push(`${f.name} ${e.message}`); }
+    }
+    const msg = [done.length ? (done.length === 1 ? `${done[0]} uploaded` : `${done.length} plans uploaded`) : '', ...notes, failed.length ? `Not uploaded: ${failed.join('; ')}` : ''].filter(Boolean).join(' · ');
+    if (failed.length) C.openModal(`<h2>Upload results</h2>${done.length ? `<p>✓ ${esc(done.length === 1 ? done[0] + ' uploaded' : done.length + ' plans uploaded')}</p>` : ''}${notes.map((n) => `<p>✓ ${esc(n)}</p>`).join('')}<ul>${failed.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, null, { hideSave: true });
+    else C.toast(msg || 'Nothing to upload');
+    refreshCoach(); if (window.Training) Training.resetPlans();
+  }
+
   // ---------- coach dashboard view ----------
   let coachData = null, coachLoading = false;
   async function refreshCoach() {
@@ -816,6 +818,7 @@
     if (profile.role !== 'coach') return '<div class="card"><p>This account isn\'t the coach account.</p></div>';
     if (!coachData) { if (!coachLoading) refreshCoach(); return '<div class="empty">Loading your clients…</div>'; }
     if (coachData.error) return `<div class="card"><p class="bad">${esc(coachData.error)}</p><button class="btn block" data-action="coach-refresh">Try again</button></div>`;
+    if (window.Desk && Desk.on() && !C.ui.viewAs) return Desk.view(coachData);
     const { clients, invites, plans, builtin } = coachData;
     const planName = (id) => { const p = plans.find((x) => x.id === id); return p ? p.data.name + (p.data.forClient ? ' ✨' : '') : null; };
     const today = C.todayISO();
@@ -910,7 +913,7 @@
     },
     changed, settingsSection, saveName, todayCards, usesCloudPlans, fetchPlans, savePlan, deletePlan,
     canSharePhotos, sharePhoto, unsharePhoto, photoUrl,
-    loadRecipes, saveRecipe, saveRecipes, deleteRecipe, recipes: () => recipeCache || [], refreshCoach: () => refreshCoach(),
+    loadRecipes, saveRecipe, saveRecipes, deleteRecipe, recipes: () => recipeCache || [], refreshCoach: () => refreshCoach(), uploadFiles,
     get user() { return user; }, get profile() { return profile; }, get coach() { return coach; }, _sb: () => sb, coachData: () => coachData,
     get configured() { return !!sb; },
     // exposed for tests

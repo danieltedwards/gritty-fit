@@ -21,7 +21,7 @@
   const relDay = (iso) => { const diff = daysBetween(iso, todayISO()); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : prettyDate(iso); };
   const byDateDesc = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''));
 
-  const APP_VERSION = '2026.12.15-a';
+  const APP_VERSION = '2026.12.15-b';
   // ---------- state ----------
   const DEFAULT_STATE = () => ({
     version: 1,
@@ -1549,6 +1549,7 @@
     const sc = $('#streak-chip'); if (sc) { const n = ui.tab === 'today' ? ui.homeStreak : 0; sc.hidden = !n; sc.querySelector('b').textContent = n ? `${n} DAY${n > 1 ? 'S' : ''}` : ''; }
     Training.afterRender(ui.tab);
     if (window.Bulk) Bulk.afterRender();
+    if (window.Desk) Desk.afterRender(ui.tab);
     if (window.Chat) Chat.afterRender(ui.tab);
     if (window.Notify) Notify.afterRender(ui.tab);
     if (ui.tab === 'body' && ui.bodySeg === 'photos') renderPhotos();
@@ -1574,6 +1575,7 @@
   });
 
   if (window.Nutrition) Nutrition.init({ getState: () => S, save, render, esc, toast, todayISO, uid, openModal, closeModal: () => modal.close(), field, inNum, ui, actions, modalActions, mealOptions: (iso) => mealOptions(iso) });
+  if (window.Desk) Desk.init({ esc, render, todayISO, relDay, daysBetween, ui, actions });
   if (window.Bulk) Bulk.init({ esc, field, openModal, closeModal: () => modal.close(), toast, render, actions, modalActions, ui });
   if (window.Recipes) Recipes.init({ esc, field, openModal, closeModal: () => modal.close(), toast, actions, modalActions, ui });
   if (window.Chat) Chat.init({ esc, render, toast, setTab, relDay, ui, views, actions, TITLES, PARENT });
