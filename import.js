@@ -122,7 +122,7 @@
     return data;
   }
   async function loadList() {
-    const { data, error } = await sb.from('plan_imports').select('id,filename,status,error,result,created_at,updated_at').order('created_at', { ascending: false }).limit(20);
+    const { data, error } = await sb.from('plan_imports').select('id,filename,status,error,result,created_at,updated_at').order('created_at', { ascending: false }).limit(500);
     st.list = error ? [] : (data || []);
     schedulePoll();
   }
@@ -131,7 +131,8 @@
     if (!(st.list || []).some((x) => x.status === 'processing')) return;
     st.polling = setTimeout(async () => {
       if (C.ui.tab !== 'coach' || document.visibilityState !== 'visible') { schedulePoll(); return; }
-      for (const x of st.list.filter((i) => i.status === 'processing')) {
+      // the server also collects finished imports every 5 minutes (pg_cron "sweep"), so this is only for speed
+      for (const x of st.list.filter((i) => i.status === 'processing').slice(0, 10)) {
         try { const r = await call({ action: 'check', id: x.id }); Object.assign(x, r); } catch (_) { /* try again next round */ }
       }
       if (C.ui.tab === 'coach') C.render();
