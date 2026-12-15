@@ -148,6 +148,7 @@
     await syncNow();
     await loadNotes();
     applyTargets();
+    applyAssignedPlan();
     loadRecipes(true).catch(() => {});
     sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', u.id).then(() => {});
     if (window.Training) Training.resetPlans();
@@ -204,6 +205,23 @@
     st.settings.coachTargetsV = t.v;
     C.save();
     C.toast('Your coach updated your targets');
+  }
+  // A plan the coach assigned from the dashboard (targets.assignPlan) becomes one of the client's active programs.
+  function applyAssignedPlan() {
+    const a = profile && profile.role !== 'coach' && profile.targets && profile.targets.assignPlan;
+    const st = S();
+    if (!a || !a.planId || !a.v || st.settings.coachPlanV === a.v) return;
+    let list = Array.isArray(st.programs) ? st.programs.slice() : (st.program ? [st.program] : []);
+    const old = a.mode === 'replace' ? list : list.filter((p) => p.planId === a.planId);
+    if (old.length) (st.programHistory || (st.programHistory = [])).push(...old.map((p) => ({ ...p, endDate: C.todayISO() })));
+    list = a.mode === 'replace' ? [] : list.filter((p) => p.planId !== a.planId);
+    list.unshift({ planId: a.planId, startDate: a.startDate || C.todayISO() });
+    st.programs = list.slice(0, 3); st.program = st.programs[0];
+    st.settings.coachPlanV = a.v;
+    C.save();
+    if (window.Training && Training.resetPlans) Training.resetPlans();
+    C.toast(`Your coach assigned you ${a.name || 'a new plan'}`);
+    C.render();
   }
   async function loadNotes() {
     if (!profile || profile.role === 'coach') { notes = []; return; }
@@ -484,7 +502,7 @@
       if (data && data.user) await onSignedIn(data.user);
     },
     'cloud-retry': async () => { await loadProfile(); C.closeModal(); setTimeout(() => C.actions['open-settings'](), 0); },
-    'cloud-sync': async () => { C.toast('Syncing…'); const n = await syncNow(); await loadProfile(); await loadNotes(); applyTargets(); C.toast(status.state === 'error' ? 'Sync failed: ' + status.msg : `Synced${n ? ` · ${n} update${n > 1 ? 's' : ''}` : ''} ✓`); },
+    'cloud-sync': async () => { C.toast('Syncing…'); const n = await syncNow(); await loadProfile(); await loadNotes(); applyTargets(); applyAssignedPlan(); C.toast(status.state === 'error' ? 'Sync failed: ' + status.msg : `Synced${n ? ` · ${n} update${n > 1 ? 's' : ''}` : ''} ✓`); },
     'cloud-signout': async () => {
       if (!confirm('Sign out? Your data stays on this device, and syncing stops until you sign in again.')) return;
       await push();
@@ -673,25 +691,44 @@
       f.addEventListener('input', sum); sum();
     },
     'coach-access': async (el) => {
-      const plans = (await fetchPlans().catch(() => [])).filter((p) => p.data && (!p.data.forClient || p.data.forClient === el.dataset.id));
+      const cid = el.dataset.id, name = el.dataset.name;
+      const plans = (await fetchPlans().catch(() => [])).filter((p) => p.data && (p.data.days || p.data.schedule) && (!p.data.forClient || p.data.forClient === cid));
+      if (!plans.length) { C.toast('No plans in your library yet'); return; }
       const sel = plans.filter((p) => p.visibility === 'assigned');
-      const open = plans.filter((p) => p.visibility !== 'assigned');
-      const { data: acc } = await sb.from('plan_access').select('plan_id').eq('client_id', el.dataset.id);
+      const [{ data: acc }, { data: prof }] = await Promise.all([
+        sb.from('plan_access').select('plan_id').eq('client_id', cid),
+        sb.from('profiles').select('targets').eq('id', cid).maybeSingle()]);
       const has = new Set((acc || []).map((a) => a.plan_id));
-      const row = (p, box) => `<label class="check"${box ? '' : ' style="cursor:default"'}>${box}<span><strong>${esc(p.data.name)}</strong> <span class="sub">${esc([p.data.phase, p.published === false ? 'draft, hidden from clients' : ''].filter(Boolean).join(' · '))}</span></span></label>`;
-      C.openModal(`<h2>Plans for ${esc(el.dataset.name)}</h2>
-        ${sel.length ? `<div class="res-head">Selected clients plans · tick to give access</div>
-          ${sel.map((p) => row(p, `<input type="checkbox" name="pa_${esc(p.id)}" ${has.has(p.id) ? 'checked' : ''}>`)).join('')}`
-          : '<p class="hint" style="margin-top:0">None of your plans are limited to selected clients, so there is nothing to tick here. To give a plan to only some clients, set it to <strong>Selected clients</strong> in your Plan library, then tick it here.</p>'}
-        ${open.length ? `<div class="res-head" style="margin-top:12px">Available to all clients · ${open.length}</div>
-          ${open.map((p) => row(p, '<input type="checkbox" checked disabled>')).join('')}` : ''}`, sel.length ? async (fd) => {
+      const cl = ((coachData && coachData.clients) || []).find((c) => c.client_id === cid);
+      const cur = (cl && cl.program && cl.program.planId) || '';
+      const pending = prof && prof.targets && prof.targets.assignPlan;
+      const nm = (p) => p.data.name + (p.data.forClient ? ' ✨ (custom)' : '') + (p.published === false ? ' (draft)' : '');
+      const sorted = plans.slice().sort((x, y) => (y.data.forClient ? 1 : 0) - (x.data.forClient ? 1 : 0) || String(x.data.name).localeCompare(String(y.data.name)));
+      const t = C.todayISO(), mon = C.weekStart(t);
+      C.openModal(`<h2>Plans for ${esc(name)}</h2>
+        ${cur ? `<p class="sub" style="margin-top:0">Current plan: <strong>${esc((plans.find((p) => p.id === cur) || { data: { name: cur } }).data.name)}</strong></p>` : '<p class="sub" style="margin-top:0">No plan running right now.</p>'}
+        ${C.field('Assign a plan', `<select name="assign"><option value="">Don't change their plan</option>${sorted.map((p) => `<option value="${esc(p.id)}">${esc(nm(p))}</option>`).join('')}</select>`)}
+        ${C.field('Week 1 starts', `<select name="start"><option value="${t}">Today, ${C.prettyDate(t)}</option><option value="${mon}">This Monday, ${C.prettyDate(mon)}</option><option value="${C.addDays(mon, 7)}" selected>Next Monday, ${C.prettyDate(C.addDays(mon, 7))}</option></select>`)}
+        ${C.field('Their current plans', `<select name="mode"><option value="replace">Replace them with this plan</option><option value="add">Keep them and add this one (up to 3)</option></select>`)}
+        <p class="hint">It switches over the next time ${esc(name)} opens the app.${pending && pending.planId && pending.name ? ` Last assigned: ${esc(pending.name)}.` : ''}</p>
+        ${sel.length ? `<div class="res-head" style="margin-top:12px">"Selected clients" plans they can pick themselves</div>
+          ${sel.map((p) => `<label class="check"><input type="checkbox" name="pa_${esc(p.id)}" ${has.has(p.id) ? 'checked' : ''}><span><strong>${esc(p.data.name)}</strong> <span class="sub">${esc(p.data.phase || '')}</span></span></label>`).join('')}` : ''}`, async (fd) => {
         for (const p of sel) {
           const want = fd.get('pa_' + p.id) === 'on';
-          if (want && !has.has(p.id)) await sb.from('plan_access').insert({ plan_id: p.id, client_id: el.dataset.id });
-          if (!want && has.has(p.id)) await sb.from('plan_access').delete().eq('plan_id', p.id).eq('client_id', el.dataset.id);
+          if (want && !has.has(p.id)) await sb.from('plan_access').insert({ plan_id: p.id, client_id: cid });
+          if (!want && has.has(p.id)) await sb.from('plan_access').delete().eq('plan_id', p.id).eq('client_id', cid);
         }
-        C.toast('Plan access saved');
-      } : null, { hideSave: !sel.length });
+        const pid = fd.get('assign');
+        if (!pid) { C.toast('Saved'); return; }
+        const p = plans.find((x) => x.id === pid);
+        if (p.visibility === 'assigned' || p.data.forClient) await sb.from('plan_access').upsert({ plan_id: p.id, client_id: cid }, { onConflict: 'plan_id,client_id' });
+        if (p.published === false) await sb.from('plans').update({ published: true }).eq('id', p.id);
+        const { data: fresh } = await sb.from('profiles').select('targets').eq('id', cid).maybeSingle();
+        const targets = Object.assign({}, (fresh && fresh.targets) || {}, { assignPlan: { planId: p.id, name: p.data.name, startDate: fd.get('start'), mode: fd.get('mode'), v: Date.now() } });
+        const { error } = await sb.from('profiles').update({ targets }).eq('id', cid);
+        if (error) { C.toast(error.message); return false; }
+        C.toast(`${p.data.name} assigned to ${name}`);
+      }, { saveLabel: 'Save' });
     },
     'coach-remove': async (el) => {
       if (!confirm(`Remove ${el.dataset.name} from your clients? They keep their own data but you lose access.`)) return;

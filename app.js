@@ -21,7 +21,7 @@
   const relDay = (iso) => { const diff = daysBetween(iso, todayISO()); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : prettyDate(iso); };
   const byDateDesc = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''));
 
-  const APP_VERSION = '2026.12.15-b';
+  const APP_VERSION = '2026.12.15-c';
   // ---------- state ----------
   const DEFAULT_STATE = () => ({
     version: 1,
@@ -1570,7 +1570,7 @@
   function softRender() { if (!modal.open && ui.tab !== 'session' && !(ui.tab === 'chat' && window.Chat && Chat.composing())) render(); }
   if (window.Cloud) Cloud.init({
     getState: () => S, replaceState: async (st) => { S = st; await DB.setState(S); }, defaultState: DEFAULT_STATE,
-    save, saveLocal, render, softRender, toast, esc, todayISO, relDay, daysBetween, openModal, closeModal: () => modal.close(),
+    save, saveLocal, render, softRender, toast, esc, todayISO, relDay, daysBetween, addDays, weekStart, prettyDate, openModal, closeModal: () => modal.close(),
     field, inNum, setTab, ui, views, actions, modalActions, TITLES, PARENT, enterViewAs,
   });
 
