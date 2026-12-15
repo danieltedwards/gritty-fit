@@ -673,21 +673,25 @@
       f.addEventListener('input', sum); sum();
     },
     'coach-access': async (el) => {
-      const plans = await fetchPlans().catch(() => []);
+      const plans = (await fetchPlans().catch(() => [])).filter((p) => p.data && (!p.data.forClient || p.data.forClient === el.dataset.id));
       const sel = plans.filter((p) => p.visibility === 'assigned');
+      const open = plans.filter((p) => p.visibility !== 'assigned');
       const { data: acc } = await sb.from('plan_access').select('plan_id').eq('client_id', el.dataset.id);
       const has = new Set((acc || []).map((a) => a.plan_id));
+      const row = (p, box) => `<label class="check"${box ? '' : ' style="cursor:default"'}>${box}<span><strong>${esc(p.data.name)}</strong> <span class="sub">${esc([p.data.phase, p.published === false ? 'draft, hidden from clients' : ''].filter(Boolean).join(' · '))}</span></span></label>`;
       C.openModal(`<h2>Plans for ${esc(el.dataset.name)}</h2>
-        <p class="hint" style="margin-top:0">Plans set to "All clients" are always available. Tick which "Selected clients" plans this client can choose.</p>
-        ${sel.length ? sel.map((p) => `<label class="check"><input type="checkbox" name="pa_${esc(p.id)}" ${has.has(p.id) ? 'checked' : ''}><span><strong>${esc(p.data.name)}</strong> <span class="sub">${esc(p.data.phase || '')}</span></span></label>`).join('')
-          : '<p class="sub">No plans are set to "Selected clients". Change a plan\'s visibility in the Plans section first.</p>'}`, async (fd) => {
+        ${sel.length ? `<div class="res-head">Selected clients plans · tick to give access</div>
+          ${sel.map((p) => row(p, `<input type="checkbox" name="pa_${esc(p.id)}" ${has.has(p.id) ? 'checked' : ''}>`)).join('')}`
+          : '<p class="hint" style="margin-top:0">None of your plans are limited to selected clients, so there is nothing to tick here. To give a plan to only some clients, set it to <strong>Selected clients</strong> in your Plan library, then tick it here.</p>'}
+        ${open.length ? `<div class="res-head" style="margin-top:12px">Available to all clients · ${open.length}</div>
+          ${open.map((p) => row(p, '<input type="checkbox" checked disabled>')).join('')}` : ''}`, sel.length ? async (fd) => {
         for (const p of sel) {
           const want = fd.get('pa_' + p.id) === 'on';
           if (want && !has.has(p.id)) await sb.from('plan_access').insert({ plan_id: p.id, client_id: el.dataset.id });
           if (!want && has.has(p.id)) await sb.from('plan_access').delete().eq('plan_id', p.id).eq('client_id', el.dataset.id);
         }
         C.toast('Plan access saved');
-      });
+      } : null, { hideSave: !sel.length });
     },
     'coach-remove': async (el) => {
       if (!confirm(`Remove ${el.dataset.name} from your clients? They keep their own data but you lose access.`)) return;
