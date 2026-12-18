@@ -21,7 +21,7 @@
   const relDay = (iso) => { const diff = daysBetween(iso, todayISO()); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : prettyDate(iso); };
   const byDateDesc = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''));
 
-  const APP_VERSION = '2026.12.15-f';
+  const APP_VERSION = '2026.12.18-a';
   // ---------- state ----------
   const DEFAULT_STATE = () => ({
     version: 1,
@@ -810,6 +810,7 @@
       ${isEdit ? '' : `<div class="lookup">
         <div class="search-row"><input type="search" id="fsearch" placeholder="Search foods & recipes: eggs, salmon, oats…" autocomplete="off" enterkeyhint="search" autofocus>
         <button class="btn" data-modal-action="scan" aria-label="Scan barcode">${ICON_SCAN}<span>Scan</span></button></div>
+        <button class="btn small block" data-modal-action="describe" style="margin-top:8px">✨ Describe a meal: AI estimates the macros</button>
         <div id="fresults"></div></div>`}
       <div id="fpick"></div>
       ${field('What', inText('name', f.name, `required ${isEdit ? 'autofocus' : ''} placeholder="Or type it in yourself" autocomplete="off"`))}
@@ -1035,6 +1036,116 @@
       return out;
     };
   }
+
+  // ---------- Describe a meal: AI estimate for restaurant food with no label (estimate-meal Edge Function) ----------
+  const ai = { items: [], name: '', notes: '', photo: null, eaten: 1 };
+  modalActions.describe = () => {
+    FoodLookup.stopScanner();
+    $('#fpick').innerHTML = '';
+    ai.items = []; ai.photo = null; ai.eaten = 1;
+    const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    $('#fresults').innerHTML = `<div class="picked" id="ai-box">
+      <textarea id="ai-text" rows="3" placeholder="e.g. 6-inch wrap with turkey, avocado, bacon, lettuce, tomato, jalapeños and honey mustard" style="width:100%"></textarea>
+      <div class="row" style="margin-top:6px;gap:6px">
+        ${speech ? '<button class="btn small" data-modal-action="ai-mic" id="ai-mic">🎤 Say it</button>' : ''}
+        <label class="btn small" style="cursor:pointer">📷 <span id="ai-photo-l">Add photo</span><input type="file" accept="image/*" id="ai-photo" hidden></label>
+        <button class="btn small primary" data-modal-action="ai-go" style="margin-left:auto">Estimate</button></div>
+      <p class="hint" style="margin:6px 0 0">${speech ? '' : 'Tip: tap the mic on your keyboard to say it. '}Name the size and any sauces. You can check and edit everything before it's logged.</p>
+      <div id="ai-out"></div></div>`;
+    const t = $('#ai-text'); t.focus();
+    t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); modalActions['ai-go'](); } });
+    $('#ai-photo').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try { ai.photo = await shrinkPhoto(file); $('#ai-photo-l').textContent = 'Photo added ✓'; } catch (_) { toast('Couldn\'t read that photo'); }
+    });
+  };
+  // Phone photos are several MB: send a 1280px JPEG instead
+  function shrinkPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        resolve({ mediaType: 'image/jpeg', data: cv.toDataURL('image/jpeg', 0.85).split(',')[1] });
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+      img.src = url;
+    });
+  }
+  let rec = null;
+  modalActions['ai-mic'] = (b) => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
+    const t = $('#ai-text'), before = t.value ? t.value.trim() + ' ' : '';
+    rec.onresult = (e) => { t.value = before + Array.from(e.results).map((r) => r[0].transcript).join(' '); };
+    rec.onend = () => { rec = null; const m = $('#ai-mic'); if (m) m.textContent = '🎤 Say it'; };
+    rec.onerror = (e) => { if (e.error === 'not-allowed') toast('Allow the microphone to use voice'); };
+    rec.start(); b.textContent = '⏹ Stop';
+  };
+  modalActions['ai-go'] = async () => {
+    if (rec) rec.stop();
+    const text = ($('#ai-text').value || '').trim();
+    if (!text && !ai.photo) { toast('Describe what you ate first'); return; }
+    const sb = window.Cloud && Cloud._sb && Cloud._sb();
+    const out = $('#ai-out');
+    if (!sb) { out.innerHTML = '<p class="hint">Sign in (Account tab) to use AI meal estimates.</p>'; return; }
+    if (!navigator.onLine) { out.innerHTML = '<p class="hint">You\'re offline. AI estimates need a connection.</p>'; return; }
+    out.innerHTML = '<p class="hint">Estimating…</p>';
+    const { data, error } = await sb.functions.invoke('estimate-meal', { body: { text, image: ai.photo } });
+    if (!$('#ai-out')) return;
+    if (error || !data || data.error) {
+      let msg = (data && data.error) || (error && error.message) || 'Something went wrong';
+      try { const j = error && error.context && error.context.json ? await error.context.json() : null; if (j && j.error) msg = j.error; } catch (_) { /* keep message */ }
+      if (error && error.context && error.context.status === 404) msg = 'The estimate-meal function isn\'t deployed in Supabase yet';
+      out.innerHTML = `<p class="hint">${esc(msg)}</p>`;
+      return;
+    }
+    if (!data.items || !data.items.length) { out.innerHTML = `<p class="hint">${esc(data.notes || 'No food found in that description.')}</p>`; return; }
+    ai.items = data.items.map((x) => ({ ...x, on: true })); ai.name = data.name || text.slice(0, 60); ai.notes = data.notes || ''; ai.eaten = 1;
+    drawAI();
+  };
+  function aiTotal() {
+    const t = { kcal: 0, p: 0, c: 0, f: 0 };
+    ai.items.filter((x) => x.on).forEach((x) => { t.kcal += x.kcal; t.p += x.p; t.c += x.c; t.f += x.f; });
+    const m = ai.eaten;
+    return { kcal: Math.round(t.kcal * m), p: Math.round(t.p * m * 10) / 10, c: Math.round(t.c * m * 10) / 10, f: Math.round(t.f * m * 10) / 10 };
+  }
+  function drawAI() {
+    const out = $('#ai-out'); if (!out) return;
+    const t = aiTotal();
+    out.innerHTML = `<div class="res-head" style="margin-top:10px">${esc(ai.name)}</div>
+      <ul class="list">${ai.items.map((x, i) => `<li style="${x.on ? '' : 'opacity:.45;text-decoration:line-through'}"><div class="grow"><div class="title">${esc(x.name)}${x.assumed ? ' <span class="chip">assumed</span>' : ''}</div>
+        <div class="meta">${esc(x.amount)}${x.grams ? ` (${x.grams} g)` : ''} · P ${Math.round(x.p)} C ${Math.round(x.c)} F ${Math.round(x.f)}</div></div><span class="num">${x.kcal}</span>
+        <button class="del" data-modal-action="ai-toggle" data-i="${i}" aria-label="${x.on ? 'Leave out' : 'Put back'}">${x.on ? '×' : '↺'}</button></li>`).join('')}</ul>
+      <div class="row" style="margin:8px 0;gap:6px;flex-wrap:wrap"><span class="sub">I ate</span>${[[0.5, '½'], [0.75, '¾'], [1, 'all of it'], [1.5, '1½'], [2, '2']].map(([v, l]) => `<button class="chip-btn ${ai.eaten === v ? 'on' : ''}" data-modal-action="ai-eaten" data-v="${v}">${l}</button>`).join('')}</div>
+      <p style="margin:4px 0"><strong>${t.kcal} kcal</strong> · P ${t.p} · C ${t.c} · F ${t.f}</p>
+      ${ai.notes ? `<p class="hint" style="margin:2px 0 8px">${esc(ai.notes)}</p>` : ''}
+      <p class="hint" style="margin:0 0 8px">Estimate only. Wrong size or missing something? Change the description and tap Estimate again.</p>
+      <div class="row" style="gap:6px"><button class="btn small primary" data-modal-action="ai-one">Use as one entry</button>
+      <button class="btn small" data-modal-action="ai-each">Log each item</button></div>`;
+    fillFromAI();
+  }
+  // The form fields below always mirror the estimate, so Save logs it as one entry
+  function fillFromAI() {
+    const els = modalForm.elements, t = aiTotal();
+    els.name.value = ai.name; els.kcal.value = t.kcal; els.protein.value = t.p; els.carbs.value = t.c; els.fat.value = t.f;
+    els.serving.value = ai.eaten === 1 ? '1 meal (AI estimate)' : `${fracTxt(ai.eaten)} meal (AI estimate)`;
+    els.qty.value = ai.eaten; els.unit.value = 'meal (AI estimate)';
+  }
+  modalActions['ai-toggle'] = (b) => { const x = ai.items[+b.dataset.i]; if (x) { x.on = !x.on; drawAI(); } };
+  modalActions['ai-eaten'] = (b) => { ai.eaten = Number(b.dataset.v); drawAI(); };
+  modalActions['ai-one'] = () => { fillFromAI(); modalForm.querySelector('.modal-actions .primary').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); toast('Check the numbers, then Save'); };
+  modalActions['ai-each'] = () => {
+    const els = modalForm.elements, m = ai.eaten, r1 = (n) => Math.round(n * m * 10) / 10;
+    const items = ai.items.filter((x) => x.on);
+    items.forEach((x) => S.food.push({ id: uid(), name: x.name, kcal: Math.round(x.kcal * m), protein: r1(x.p), carbs: r1(x.c), fat: r1(x.f),
+      serving: m === 1 ? x.amount : `${fracTxt(m)} × ${x.amount}`, meal: els.meal.value, time: els.time.value, date: els.date.value }));
+    save(); modal.close(); render(); toast(`Logged ${items.length} items · ${aiTotal().kcal} kcal`);
+  };
 
   function workoutForm(w = {}) {
     const isEdit = !!w.id;
